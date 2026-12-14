@@ -212,7 +212,7 @@ PluginComponent {
     // ---------- Data loading ----------
     Timer {
         id: refreshTimer
-        interval: 120
+        interval: 250
         onTriggered: {
             if (!dumpProc.running)
                 dumpProc.running = true;
@@ -235,13 +235,19 @@ PluginComponent {
         }
     }
 
-    // Live updates: any PulseAudio/PipeWire event triggers a (debounced) refresh
+    // Live updates: relevant PulseAudio/PipeWire events trigger a (debounced) refresh.
+    // "client" events are ignored: every pactl invocation (including our own dump)
+    // connects/disconnects as a client, which would otherwise re-trigger the refresh
+    // endlessly. Only object types the mixer actually displays are considered.
     Process {
         id: subscribeProc
         running: true
         command: ["pactl", "subscribe"]
         stdout: SplitParser {
-            onRead: data => refreshTimer.restart()
+            onRead: data => {
+                if (/ on (sink|source|sink-input|source-output|card|server) /.test(data))
+                    refreshTimer.restart();
+            }
         }
         onExited: restartSub.start()
     }
